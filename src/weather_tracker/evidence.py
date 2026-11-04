@@ -7,7 +7,7 @@ import tempfile
 
 from playwright.sync_api import TimeoutError as BrowserTimeout
 
-from weather_tracker.readings import EASTERN, Targets
+from weather_tracker.readings import EASTERN, Reading, Targets
 from weather_tracker.sources import ROWS, URLS
 
 
@@ -33,6 +33,23 @@ class Evidence:
         directory = self.path / source / f"attempt-{attempt}"
         directory.mkdir(parents=True, exist_ok=True)
 
+        # Persist the values and selected attempt before touching the renderer.
+        # The watchdog may stop this process during any of the capture operations.
+        if reading is not None:
+            for day, values in reading.days.items():
+                if not values.available:
+                    continue
+                date = str(day)
+                record["days"][date] = {
+                    "native_unit": values.high.native_unit,
+                    "high_f": str(values.high.f), "high_c": str(values.high.c),
+                    "low_f": str(values.low.f), "low_c": str(values.low.c),
+                }
+                entry["selected_attempts"][date] = attempt
+        attempt_reading = Reading(source, observed_at or self.targets.observed_at,
+                                  reading.days if reading is not None else {}, error)
+        self.finish_source(attempt_reading)
+
         def screenshot(name, target):
             try:
                 path = directory / f"{name}.png"
@@ -41,6 +58,8 @@ class Evidence:
             except Exception:
                 record["capture_errors"].append(name)
                 print(f"{source}: warning — could not capture {name} screenshot")
+            finally:
+                self.finish_source(attempt_reading)
 
         if source == "weather.com":
             menu = page.get_by_role("button", name="Overflow Menu Horizontal More", exact=True)
@@ -75,12 +94,6 @@ class Evidence:
                 if not values.available:
                     continue
                 date = str(day)
-                record["days"][date] = {
-                    "native_unit": values.high.native_unit,
-                    "high_f": str(values.high.f), "high_c": str(values.high.c),
-                    "low_f": str(values.low.f), "low_c": str(values.low.c),
-                }
-                entry["selected_attempts"][date] = attempt
                 if source == "NWS":
                     continue
                 rows = page.locator(ROWS[source])
@@ -100,7 +113,11 @@ class Evidence:
         entry["collected_at"] = reading.observed_at.isoformat(timespec="seconds") if reading.available else None
         entry["sheet_date"] = str(self.targets.previous if reading.source == "NWS" else self.targets.today)
         entry["error"] = reading.error
-        (self.path / "manifest.json").write_text(json.dumps(self.data, indent=2) + "\n")
+        # Keep the last complete manifest readable if capture is terminated while
+        # saving the next snapshot.
+        pending = self.path / "manifest.json.tmp"
+        pending.write_text(json.dumps(self.data, indent=2) + "\n")
+        pending.replace(self.path / "manifest.json")
         lines = [
             f"# Collection evidence — {self.targets.today}", "",
             f"Run started: {self.targets.observed_at.isoformat(timespec='seconds')} (America/New_York)", "",

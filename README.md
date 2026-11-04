@@ -142,6 +142,13 @@ are captured separately so unrelated advertising cannot make an enormous image.
 A screenshot failure is explicitly recorded and warned about, not silently
 treated as successful evidence or substituted for a missing weather value.
 
+Each source runs in its own browser process. Readings and their index entries
+are saved before capture begins. A parent-process watchdog gives capture and
+browser cleanup 45 seconds per attempt; if they stall, it stops that source's
+browser, records the failure, and continues with the readings already collected.
+The remaining sites and blank-only Sheets update still run. Collection attempts
+also have a 180-second watchdog so an unresponsive source cannot block the run.
+
 Reruns never overwrite earlier capture folders or filled sheet timestamps.
 The index describes what that run observed, not a claim that existing sheet
 values were replaced. Old readings from before screenshot capture was enabled
