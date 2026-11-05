@@ -33,12 +33,18 @@ def test_accuweather_missing_plus_five_keeps_tomorrow(page, fixture_html):
     assert "2026-10-30" in result.error
 
 
-def test_nws_summary_date_and_observed_not_record_values(page, fixture_html):
-    page.set_content(fixture_html("nws"))
+@pytest.mark.parametrize("high, low, expected", [
+    ("63", "39", (63, 17, 39, 4)),
+    ("79R", "53", (79, 26, 53, 12)),
+    ("63", "-5R", (63, 17, -5, -21)),
+])
+def test_nws_summary_date_and_observed_not_record_values(page, fixture_html, high, low, expected):
+    html = fixture_html("nws").replace("63&nbsp;", high + "&nbsp;", 1).replace("39&nbsp;", low + "&nbsp;", 1)
+    page.set_content(html)
     result = parse_nws(page, TARGETS)
     day = result.days[TARGETS.previous]
     assert result.error is None
-    assert (day.high.f, day.high.c, day.low.f, day.low.c) == (63, 17, 39, 4)
+    assert (day.high.f, day.high.c, day.low.f, day.low.c) == expected
     later = Targets(datetime.fromisoformat("2026-10-26T06:00:00-04:00"))
     stale = parse_nws(page, later)
     assert not stale.available

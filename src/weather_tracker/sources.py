@@ -98,8 +98,9 @@ def parse_nws(page: Page, targets: Targets) -> Reading:
         temperature = re.search(r"TEMPERATURE \(([FC])\)(.*?)PRECIPITATION", text, re.S)
         if not temperature:
             raise ParseError("Climate temperatures not found")
-        high = re.search(r"^\s*MAXIMUM\s+(" + NUMBER + r")\b", temperature[2], re.M)
-        low = re.search(r"^\s*MINIMUM\s+(" + NUMBER + r")\b", temperature[2], re.M)
+        # NWS appends R when the observed value set or tied a record.
+        high = re.search(r"^\s*MAXIMUM\s+(" + NUMBER + r")R?(?=\s|$)", temperature[2], re.M)
+        low = re.search(r"^\s*MINIMUM\s+(" + NUMBER + r")R?(?=\s|$)", temperature[2], re.M)
         found[summary_date] = Daily(
             _temperature(high[1], temperature[1]) if high else None,
             _temperature(low[1], temperature[1]) if low else None,
