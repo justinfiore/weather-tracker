@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 
 from weather_tracker.readings import Targets
-from weather_tracker.sources import ParseError, parse_forecast, parse_nws
+from weather_tracker.sources import URLS, ParseError, collect_source, parse_forecast, parse_nws
 
 TARGETS = Targets(datetime.fromisoformat("2026-10-25T06:00:00-04:00"))
 
@@ -20,6 +20,22 @@ def test_saved_rendered_forecasts(page, fixture_html, source, fixture, expected)
     assert result.observed_at == TARGETS.observed_at
     assert tuple(str(temp.f) for day in result.days.values() for temp in (day.high, day.low)) == expected
     assert all(temp.native_unit == "F" for day in result.days.values() for temp in (day.high, day.low))
+
+
+@pytest.mark.parametrize("menu", ["Settings", "Overflow Menu Horizontal More"])
+@pytest.mark.parametrize("unit, expected", [("F", (70, 47, 71, 48)), ("C", (158, 117, 160, 118))])
+def test_weather_collection_opens_settings_to_confirm_native_unit(page, fixture_html, menu, unit, expected):
+    html = fixture_html("weather").replace('role="radio"', 'role="radio" hidden')
+    if unit == "C":
+        html = html.replace('aria-checked="true"', 'aria-checked="false"', 1)
+        html = html.replace('aria-checked="false" title="Metric', 'aria-checked="true" title="Metric', 1)
+    # The captured forecast markup stays unchanged; model only the menu's reveal.
+    html += f"""<button onclick="document.querySelectorAll('[role=radio]').forEach(el => el.hidden = false)">{menu}</button>"""
+    page.route(URLS["weather.com"], lambda route: route.fulfill(body=html, content_type="text/html"))
+    reading = collect_source(page, "weather.com", TARGETS)
+    assert reading.error is None
+    assert tuple(temp.f for day in reading.days.values() for temp in (day.high, day.low)) == expected
+    assert all(temp.native_unit == unit for day in reading.days.values() for temp in (day.high, day.low))
 
 
 def test_accuweather_missing_plus_five_keeps_tomorrow(page, fixture_html):

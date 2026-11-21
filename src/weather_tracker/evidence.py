@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import json
+import re
 from pathlib import Path
 import tempfile
 
@@ -62,7 +63,7 @@ class Evidence:
                 self.finish_source(attempt_reading)
 
         if source == "weather.com":
-            menu = page.get_by_role("button", name="Overflow Menu Horizontal More", exact=True)
+            menu = page.get_by_role("button", name=re.compile(r"^(Settings|Overflow Menu Horizontal More)$"))
             try:
                 if menu.count() and menu.get_attribute("aria-expanded", timeout=1000) == "true":
                     menu.click(timeout=5000)

@@ -126,7 +126,7 @@ def collect_source(page: Page, source: str, targets: Targets) -> Reading:
             page.get_by_role("button", name="Close ZIP modal").wait_for(state="hidden")
     page.locator(ROWS[source]).first.wait_for(timeout=60000)
     if source == "weather.com":
-        page.get_by_role("button", name="Overflow Menu Horizontal More").click()
+        page.get_by_role("button", name=re.compile(r"^(Settings|Overflow Menu Horizontal More)$")).click()
         page.locator('[role="radio"][aria-checked="true"]').wait_for()
     result = parse_nws(page, targets) if source == "NWS" else parse_forecast(page, source, targets)
     return result
