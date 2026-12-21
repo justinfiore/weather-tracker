@@ -126,6 +126,45 @@ def test_all_failed_writes_nothing():
     assert sheet.columns == 26
 
 
+@pytest.mark.parametrize("header_count", [32, 36])
+def test_multiline_headers_preserved_while_only_blanks_are_filled(header_count):
+    sheet = MemorySheet()
+    update_sheet(sheet, "test", "Daily", TARGETS, readings())
+    for index, cell in enumerate(sheet.rows[0]):
+        value = " \t" + HEADERS[index].replace(" ", "\n", 1) + "  "
+        cell["userEnteredValue"] = {"stringValue": value}
+        cell["formattedValue"] = value
+    del sheet.rows[0][header_count:]
+    sheet.rows[2][1] = {"userEnteredValue": {"formulaValue": '=IF(TRUE,"",1)'}, "formattedValue": ""}
+    sheet.rows[2][5] = {}
+    before = deepcopy(sheet.rows)
+    assert update_sheet(sheet, "test", "Daily", TARGETS, readings()) == ["2026-10-25"]
+    assert sheet.rows[0][:header_count] == before[0]
+    assert sheet.values(0)[header_count:] == HEADERS[header_count:]
+    assert sheet.values(2)[5] == 72
+    for old_row, new_row in zip(before[1:], sheet.rows[1:]):
+        for old, new in zip(old_row, new_row):
+            if old.get("userEnteredValue"):
+                assert new == old
+    assert update_sheet(sheet, "test", "Daily", TARGETS, readings()) == []
+
+
+@pytest.mark.parametrize("bad_header", [
+    [HEADERS[0], HEADERS[2], HEADERS[1], *HEADERS[3:]],
+    [HEADERS[0], "weather.com Next Day High (K)", *HEADERS[2:]],
+    [*HEADERS, "Extra column"],
+])
+def test_incompatible_header_names_order_and_extra_columns_write_nothing(bad_header):
+    sheet = MemorySheet()
+    update_sheet(sheet, "test", "Daily", TARGETS, readings())
+    sheet.rows[0] = [{"userEnteredValue": {"stringValue": value}, "formattedValue": value}
+                     for value in bad_header]
+    before = deepcopy(sheet.rows)
+    with pytest.raises(SheetError, match="headers"):
+        update_sheet(sheet, "test", "Daily", TARGETS, readings())
+    assert sheet.rows == before
+
+
 def test_unavailable_and_incompatible_sheet_write_nothing():
     sheet = MemorySheet()
     sheet.fail = True

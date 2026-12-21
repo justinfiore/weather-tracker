@@ -73,7 +73,7 @@ def update_sheet(api, sheet_id: str, tab: str, targets: Targets, readings) -> li
             nonempty = lambda cell: any(value != "" for value in cell.get("userEnteredValue", cell.get("effectiveValue", {})).values())
             header_start = 0
             if cells and any(nonempty(cell) for cell in cells[0]):
-                header = [cell.get("formattedValue", "") for cell in cells[0]]
+                header = [" ".join(cell.get("formattedValue", "").split()) for cell in cells[0]]
                 if header[:len(HEADERS)] == HEADERS and not any(header[len(HEADERS):]):
                     header_start = len(HEADERS)
                 elif header[:32] == HEADERS[:32] and not any(header[32:]):
