@@ -24,13 +24,19 @@ def test_saved_rendered_forecasts(page, fixture_html, source, fixture, expected)
 
 @pytest.mark.parametrize("menu", ["Settings", "Overflow Menu Horizontal More"])
 @pytest.mark.parametrize("unit, expected", [("F", (70, 47, 71, 48)), ("C", (158, 117, 160, 118))])
-def test_weather_collection_opens_settings_to_confirm_native_unit(page, fixture_html, menu, unit, expected):
+@pytest.mark.parametrize("cold_menu", [False, True])
+def test_weather_collection_opens_settings_to_confirm_native_unit(page, fixture_html, menu, unit, expected, cold_menu):
     html = fixture_html("weather").replace('role="radio"', 'role="radio" hidden')
     if unit == "C":
         html = html.replace('aria-checked="true"', 'aria-checked="false"', 1)
         html = html.replace('aria-checked="false" title="Metric', 'aria-checked="true" title="Metric', 1)
-    # The captured forecast markup stays unchanged; model only the menu's reveal.
-    html += f"""<button onclick="document.querySelectorAll('[role=radio]').forEach(el => el.hidden = false)">{menu}</button>"""
+    # Live Weather.com can render the rows and button before the menu handles
+    # clicks. The first click then leaves aria-expanded=false and no unit shown.
+    cold_click = "if (!this.ready) { this.ready = true; return; }" if cold_menu else ""
+    html += f"""<button data-testid="header-settings-button" aria-expanded="false" onclick="{cold_click}
+        const expanded = this.getAttribute('aria-expanded') !== 'true';
+        this.setAttribute('aria-expanded', expanded);
+        document.querySelectorAll('[role=radio]').forEach(el => el.hidden = !expanded)">{menu}</button>"""
     page.route(URLS["weather.com"], lambda route: route.fulfill(body=html, content_type="text/html"))
     reading = collect_source(page, "weather.com", TARGETS)
     assert reading.error is None

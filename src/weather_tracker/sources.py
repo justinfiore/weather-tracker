@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 import re
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, TimeoutError as BrowserTimeout
 
 from weather_tracker.readings import Daily, Reading, Targets, Temperature
 
@@ -19,6 +19,7 @@ ROWS = {
     "WTAE": 'li[role="row"][aria-label*="High"]',
     "NWS": "#textArea",
 }
+WEATHER_MENU = '[data-testid="header-settings-button"]'
 NUMBER = r"[−+-]?\d+(?:\.\d+)?"
 
 
@@ -109,6 +110,13 @@ def parse_nws(page: Page, targets: Targets) -> Reading:
 
 
 def collect_source(page: Page, source: str, targets: Targets) -> Reading:
+    if source == "weather.com":
+        # Advertising frames can overwhelm Chrome before Settings hydrates.
+        # Forecasts and unit controls live in the main document; leave its
+        # requests untouched, including any routes supplied by the caller.
+        page.route("**/*", lambda route: route.abort()
+                   if route.request.is_navigation_request() and route.request.frame != page.main_frame
+                   else route.fallback())
     response = page.goto(URLS[source], wait_until="domcontentloaded", timeout=60000)
     if response is not None and response.status == 403:
         raise ParseError("Source denied browser access (HTTP 403)")
@@ -126,7 +134,18 @@ def collect_source(page: Page, source: str, targets: Targets) -> Reading:
             page.get_by_role("button", name="Close ZIP modal").wait_for(state="hidden")
     page.locator(ROWS[source]).first.wait_for(timeout=60000)
     if source == "weather.com":
-        page.get_by_role("button", name=re.compile(r"^(Settings|Overflow Menu Horizontal More)$")).click()
-        page.locator('[role="radio"][aria-checked="true"]').wait_for()
+        menu = page.locator(WEATHER_MENU)
+        selected = page.locator('[role="radio"][aria-checked="true"]')
+        menu.click(timeout=10000)
+        try:
+            selected.wait_for(timeout=5000)
+        except BrowserTimeout:
+            # The server-rendered button can accept a click before the menu is
+            # interactive, or be replaced during hydration. Retry a closed menu
+            # rather than waiting a full minute for units it never displayed.
+            if menu.get_attribute("aria-expanded", timeout=5000) != "false":
+                raise
+            menu.click(timeout=10000)
+            selected.wait_for(timeout=10000)
     result = parse_nws(page, targets) if source == "NWS" else parse_forecast(page, source, targets)
     return result

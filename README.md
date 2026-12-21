@@ -87,6 +87,11 @@ DISPLAY=:0 poetry run weather-tracker collect --headed
 
 This configuration does not guarantee future access or bypass site challenges.
 
+Weather.com collection skips child-frame navigation to keep advertising frames
+from overwhelming Chrome. Forecasts and Settings are read from the main page;
+the collector retries a closed Settings menu once if startup swallowed its first
+click, and still requires a selected temperature unit before using any values.
+
 One run computes dates in `America/New_York`, then visits sources sequentially:
 
 - Forecasts for tomorrow and collection date + 5 calendar days, matched to the

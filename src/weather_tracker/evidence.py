@@ -2,14 +2,13 @@
 
 from datetime import datetime
 import json
-import re
 from pathlib import Path
 import tempfile
 
 from playwright.sync_api import TimeoutError as BrowserTimeout
 
 from weather_tracker.readings import EASTERN, Reading, Targets
-from weather_tracker.sources import ROWS, URLS
+from weather_tracker.sources import ROWS, URLS, WEATHER_MENU
 
 
 class Evidence:
@@ -63,7 +62,7 @@ class Evidence:
                 self.finish_source(attempt_reading)
 
         if source == "weather.com":
-            menu = page.get_by_role("button", name=re.compile(r"^(Settings|Overflow Menu Horizontal More)$"))
+            menu = page.locator(WEATHER_MENU)
             try:
                 if menu.count() and menu.get_attribute("aria-expanded", timeout=1000) == "true":
                     menu.click(timeout=5000)
